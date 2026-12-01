@@ -19,7 +19,7 @@ pub fn build(b: *std.Build) void {
     mod.addCMacro("ENABLE_HARDENING", "1");
     if (t.os.tag == .windows) mod.addCMacro("DLL_EXPORT", "1");
 
-    mod.addCSourceFiles(.{ .files = &(opus_sources ++ opus_float_sources ++ celt_sources ++ silk_sources ++ silk_float_sources) });
+    mod.addCSourceFiles(.{ .files = &(opus_sources ++ opus_float_sources ++ celt_sources ++ silk_sources ++ silk_float_sources), .flags = hidden });
 
     switch (t.cpu.arch) {
         .x86, .x86_64 => {
@@ -27,11 +27,11 @@ pub fn build(b: *std.Build) void {
             const f = t.cpu.features;
             if (has(f, .sse)) {
                 presume(mod, "OPUS_X86", "SSE");
-                mod.addCSourceFiles(.{ .files = &celt_sse_sources });
+                mod.addCSourceFiles(.{ .files = &celt_sse_sources, .flags = hidden });
             }
             if (has(f, .sse2)) {
                 presume(mod, "OPUS_X86", "SSE2");
-                mod.addCSourceFiles(.{ .files = &celt_sse2_sources });
+                mod.addCSourceFiles(.{ .files = &celt_sse2_sources, .flags = hidden });
             }
             // SSE4.1/AVX2: built with per-file CPU flags, picked at runtime (opus RTCD) unless the
             // target already has them.
@@ -43,7 +43,7 @@ pub fn build(b: *std.Build) void {
             if (rtcd) {
                 mod.addCMacro("OPUS_HAVE_RTCD", "1");
                 mod.addCMacro("CPU_INFO_BY_C", "1"); // <cpuid.h>; MSVC ABI uses <intrin.h> via _MSC_VER
-                mod.addCSourceFiles(.{ .files = &.{ "celt/x86/x86cpu.c", "celt/x86/x86_celt_map.c", "silk/x86/x86_silk_map.c" } });
+                mod.addCSourceFiles(.{ .files = &.{ "celt/x86/x86cpu.c", "celt/x86/x86_celt_map.c", "silk/x86/x86_silk_map.c" }, .flags = hidden });
             }
         },
         .arm, .aarch64 => if (std.Target.arm.featureSetHas(t.cpu.features, .neon) or
@@ -52,7 +52,7 @@ pub fn build(b: *std.Build) void {
             presume(mod, "OPUS_ARM", "NEON_INTR");
             if (t.cpu.arch == .aarch64) presume(mod, "OPUS_ARM", "AARCH64_NEON_INTR");
             // includes aarch64 .S files, which are guarded by __aarch64__
-            mod.addCSourceFiles(.{ .files = &(celt_neon_sources ++ silk_neon_sources) });
+            mod.addCSourceFiles(.{ .files = &(celt_neon_sources ++ silk_neon_sources), .flags = hidden });
         },
         else => {},
     }
@@ -62,9 +62,11 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(lib);
 }
 
+const hidden: []const []const u8 = &.{"-fvisibility=hidden"};
+
 // -m<feature> per file is overridden by the module's own CPU flags; cc1 target features are kept.
 fn features(comptime names: []const []const u8) []const []const u8 {
-    comptime var flags: []const []const u8 = &.{};
+    comptime var flags: []const []const u8 = hidden;
     inline for (names) |n| flags = flags ++ &[_][]const u8{ "-Xclang", "-target-feature", "-Xclang", "+" ++ n };
     return flags;
 }
